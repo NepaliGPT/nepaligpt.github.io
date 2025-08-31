@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NepaliGPT — Efficient Adaptation via Distributed Training</title>
+  <meta name="description" content="NepaliGPT: Efficient adaptation of large language models for Nepali via distributed training and PEFT (LoRA/QLoRA) under resource constraints on TU‑HPC." />
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <style>
+    /* ====== THEME ====== */
+    :root{
+      --bg0:#020617; /* slate-950 */
+      --bg1:#0b1220; /* deep navy */
+      --fg:#e2e8f0;  /* slate-200 */
+      --fg-dim:#94a3b8; /* slate-400 */
+      --muted:#cbd5e1; /* slate-300 */
+      --card: rgba(255,255,255,.06);
+      --border: rgba(255,255,255,.12);
+      --accent:#10b981; /* emerald-500 */
+      --accent-2:#34d399; /* emerald-400 */
+      --badge:#1f2937; /* gray-800 */
+      --link:#93c5fd; /* blue-300 */
+      --shadow: 0 10px 25px rgba(0,0,0,.35);
+      --radius: 16px;
+      --container: 1120px;
+    }
+
+    html,body{height:100%}
+    *{box-sizing:border-box}
+    body{margin:0;background:linear-gradient(180deg,var(--bg0),var(--bg1));color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial}
+    .container{max-width:var(--container);margin-inline:auto;padding:0 1rem}
+    section{padding:3rem 0}
+
+    header{position:sticky;top:0;z-index:50;backdrop-filter:saturate(180%) blur(10px);background:rgba(2,6,23,.65);border-bottom:1px solid var(--border)}
+    .brand{font-weight:800;letter-spacing:.2px;text-decoration:none;color:var(--fg)}
+    nav a{color:#cbd5e1;text-decoration:none;margin-right:1.25rem}
+    nav a:hover{color:#fff}
+    .btn{display:inline-flex;gap:.5rem;align-items:center;border:1px solid var(--border);padding:.65rem 1rem;border-radius:12px;text-decoration:none;color:var(--fg);transition:.2s background,.2s border}
+    .btn.primary{background:var(--accent);border-color:transparent;color:#031b0f;font-weight:700}
+    .btn.primary:hover{filter:brightness(1.05)}
+    .btn.outline:hover{background:rgba(255,255,255,.06)}
+    .btn.ghost{background:rgba(255,255,255,.08)}
+    .link.primary{color:#34d399;}
+    .badge{display:inline-block;background:var(--badge);padding:.35rem .6rem;border-radius:999px;font-size:.8rem;color:#e5e7eb}
+    h1{font-size:clamp(1.8rem,3.2vw+1rem,3.4rem);line-height:1.15;margin:.4rem 0 0}
+    h2{font-size:1.25rem;margin:0}
+    .accent{color:var(--accent-2)}
+    .muted{color:var(--fg-dim)}
+    a.link{color:var(--link)}
+    a.link:hover{text-decoration:underline}
+
+    .row{display:grid;gap:2rem}
+    @media(min-width:900px){.row{grid-template-columns:repeat(5,1fr)}}
+    .col-span-3{grid-column:span 3}
+    .col-span-2{grid-column:span 2}
+    .grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+    @media(max-width:720px){nav.hide-sm{display:none}}
+
+    .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
+    .card .hd{padding:1rem 1rem .5rem;border-bottom:1px solid transparent;color:#e5e7eb}
+    .card .bd{padding:1rem}
+    .kpi{font-size:1.6rem;font-weight:800}
+
+    .tabs{margin-top:1rem}
+    .tabs input{display:none}
+    .tab-nav{display:flex;flex-wrap:wrap;gap:.5rem;border-bottom:1px solid var(--border);margin-bottom:1rem}
+    .tab-nav label{padding:.5rem .9rem;border:1px solid var(--border);border-bottom:none;border-radius:10px 10px 0 0;cursor:pointer;color:var(--muted)}
+    .tab-nav label:hover{color:#fff}
+    .tab{display:none}
+    #t1:checked~.tab-nav label[for=t1],
+    #t2:checked~.tab-nav label[for=t2],
+    #t3:checked~.tab-nav label[for=t3],
+    #t4:checked~.tab-nav label[for=t4],
+    #t5:checked~.tab-nav label[for=t5]{color:#fff;background:rgba(255,255,255,.06)}
+    #t1:checked~#c1,
+    #t2:checked~#c2,
+    #t3:checked~#c3,
+    #t4:checked~#c4,
+    #t5:checked~#c5{display:block}
+
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:.6rem .8rem;border-bottom:1px solid var(--border);text-align:left}
+    thead th{color:var(--fg-dim);font-weight:600}
+
+    details{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:.75rem 1rem}
+    details+details{margin-top:.6rem}
+    summary{cursor:pointer;font-weight:600}
+
+    .foot{color:#9aa7b5;font-size:.78rem;margin-top:1rem}
+
+    @media print{
+      header, .btn{display:none}
+      body{background:#fff;color:#000}
+      .card{box-shadow:none}
+    }
+  </style>
+</head>
+<body>
+  <!-- ====== HEADER / NAV ====== -->
+  <header>
+    <div class="container" style="display:flex;align-items:center;justify-content:space-between;padding:.9rem 1rem;">
+      <a href="#home" class="brand">NepaliGPT Project</a>
+      <nav class="hide-sm">
+        <a href="#home">Overview</a>
+        <!-- <a href="#abstract">Abstract</a>
+        <a href="#problem">Problem</a> -->
+        <a href="#objectives">Objectives</a>
+        <!-- <a href="#research">Literature</a> -->
+        <a href="#methodology">Methodology</a>
+        <!-- <a href="#results">Results</a> -->
+        <a href="#outcomes">Expected Outcomes</a>
+        <!-- <a href="#timeline">Schedule</a> -->
+        <a href="#team">Team</a>
+        <a href="#contact">Contact</a>
+      </nav>
+      <div style="display:flex;gap:.5rem;align-items:center">
+        <a class="btn outline" href="#" title="Documentation (soon)">Paper</a>
+        <a class="btn primary" href="https://github.com/aatizghimire" target="_blank" rel="noreferrer">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- ====== HERO / OVERVIEW ====== -->
+  <section id="home">
+    <div class="container">
+      <div class="row">
+        <div class="col-span-3">
+          <span class="badge">Tribhuvan University</span>
+          <h1>
+            <span class="accent">NepaliGPT</span> — Efficient Adaptation of LLMs for Nepali via Distributed Training
+          </h1>
+          <p class="muted" style="max-width:62ch;margin-top:.6rem">
+            Adapting open-source LLMs to Nepali using parameter‑efficient techniques (LoRA/QLoRA) and carefully scoped distributed training on <a class="link primary" href="https://hpc.tu.edu.np">Tribhuvan University High Performance Computing</a>. Focus: resource‑aware methods that preserve quality while enabling reproducibility and open access.
+          </p>
+          <div style="margin-top:1rem;display:flex;gap:.6rem;flex-wrap:wrap">
+            <a class="btn primary" href="#abstract">Read Abstract</a>
+            <a class="btn outline" href="#methodology">Methodology</a>
+            <a class="btn ghost" href="#outcomes">Outcomes</a>
+          </div>
+          <div class="muted" style="margin-top:1rem;font-size:.95rem">
+            <div>Author: <strong>Aatiz Ghimire</strong></div>
+            <div>Advisor: <strong>Dr. Madhav Prasad Ghimire, Siman Giri</strong></div>
+            <div style="margin-top:.25rem">School of Mathematical Sciences, Tribhuvan University — Kirtipur, Kathmandu</div>
+            <div style="margin-top:.25rem">Central Department of Physics, Tribhuvan University — Kirtipur, Kathmandu</div>
+          </div>
+        </div>
+        <div class="col-span-2">
+          <div class="grid2">
+            <div class="card"><div class="hd">Compute</div><div class="bd kpi">2× GPUs</div></div>
+            <div class="card"><div class="hd">CPU Nodes</div><div class="bd kpi">500 + Cores, 5 TB + Memory</div></div>
+            <div class="card"><div class="hd">Network</div><div class="bd kpi">1 Gbps</div></div>
+            <div class="card"><div class="hd">Storage</div><div class="bd kpi">≈ 10 TB</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====== ABSTRACT ====== -->
+  <section id="abstract">
+    <div class="container">
+      <div class="card">
+        <div class="hd"><strong>Abstract</strong></div>
+        <div class="bd">
+          <p>
+            Most state‑of‑the‑art LLMs are trained on high‑resource languages; Nepali remains under‑served despite tens of millions of speakers. This project adapts an open‑source LLM to the Nepali domain using parameter‑efficient fine‑tuning (LoRA/QLoRA) with quantization and memory‑aware optimizations, enabling single‑GPU training on <a class="link primary" href="https://hpc.tu.edu.np">Tribhuvan University High Performance Computing</a> System while preserving quality. We emphasize reproducibility and open release of models and code as <em>NepaliGPT</em>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====== PROBLEM STATEMENT ====== -->
+  <section id="problem">
+    <div class="container">
+      <div class="card">
+        <div class="hd"><strong>Problem Statement</strong></div>
+        <div class="bd" style="font-size:.95rem">
+          <ul>
+            <li><strong>Resource constraints:</strong> 2 x GPU, 1 Gbps interconnect; memory and bandwidth limit naive fine‑tuning.</li>
+            <li><strong>Efficiency vs quality:</strong> Do LoRA/QLoRA match full fine‑tuning on Nepali perplexity and downstream tasks?</li>
+            <li><strong>Low‑resource adaptation:</strong> Tokenizer coverage for Devanagari and strategies for vocabulary extension or retention.</li>
+            <li><strong>Reproducibility & open access:</strong> Transparent scripts, environment, and license‑compliant release of weights/adapters.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====== OBJECTIVES ====== -->
+  <section id="objectives">
+    <div class="container">
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="card">
+          <div class="hd"><strong>Objectives</strong></div>
+          <div class="bd" style="font-size:.95rem">
+            <ol>
+              <li>Adapt a strong open LLM to Nepali, addressing Devanagari tokenization and embeddings.</li>
+              <li>Implement PEFT: LoRA and QLoRA to enable billion‑parameter fine‑tuning on a single GPU.</li>
+              <li>Compare against full fine‑tuning (7B) on performance, efficiency, and scalability.</li>
+              <li>Evaluate Nepali quality via perplexity and task benchmarks (QA, summarization), plus human judgments.</li>
+              <li>Release reproducible code and Nepali adapters as <em>NepaliGPT</em> artifacts.</li>
+            </ol>
+          </div>
+        </div>
+        <div class="card">
+          <div class="hd"><strong>Rationale</strong></div>
+          <div class="bd" style="font-size:.95rem">
+            <ul>
+              <li>Bridge the low‑resource language gap with a generative Nepali model (beyond BERT‑style encoders).</li>
+              <li>Advance efficient LLM adaptation science under hard compute limits.</li>
+              <li>Promote open, reproducible AI for Nepal’s research and civic ecosystem.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====== LITERATURE (TABS) ====== -->
+  <section id="research">
+    <div class="container">
+      <div class="card">
+        <div class="hd"><strong>Working Reviews</strong></div>
+        <div class="bd">
+          <div class="tabs">
+            <input type="radio" id="t1" name="tabs" checked>
+            <input type="radio" id="t2" name="tabs">
+            <input type="radio" id="t3" name="tabs">
+            <input type="radio" id="t4" name="tabs">
+            <input type="radio" id="t5" name="tabs">
+            <div class="tab-nav">
+              <label for="t1">LLMs & Adaptation</label>
+              <label for="t2">PEFT (LoRA)</label>
+              <label for="t3">QLoRA</label>
+              <label for="t4">Distributed Training</label>
+              <label for="t5">Nepali Models</label>
+            </div>
+            <div id="c1" class="tab" style="font-size:.95rem">
+              Transformer‑based LLMs (GPT, LLaMA, etc.) dominate high‑resource languages; domain/language adaptation is required for Nepali.
+            </div>
+            <div id="c2" class="tab" style="font-size:.95rem">
+              <strong>LoRA:</strong> injects low‑rank adapters into attention/MLP weights; updates a tiny fraction of parameters with minimal memory overhead; mergeable for inference.
+            </div>
+            <div id="c3" class="tab" style="font-size:.95rem">
+              <strong>QLoRA:</strong> 4‑bit NF4 quantization + LoRA; paged optimizers; enables fine‑tuning larger bases (e.g., ≥33B) on a single high‑VRAM GPU with quality parity.
+            </div>
+            <div id="c4" class="tab" style="font-size:.95rem">
+              FSDP/ZeRO and mixed precision are key enablers on HPC; constrained networks favor single‑node training and CPU offload where needed.
+            </div>
+            <div id="c5" class="tab" style="font-size:.95rem">
+              Prior Nepali efforts (e.g., NepaliBERT / NepBERTa) focus on understanding; this work targets <em>generative</em> Nepali via PEFT.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====== METHODOLOGY ====== -->
+  <section id="methodology">
+    <div class="container">
+      <div class="card">
+        <div class="hd"><strong>Methodology</strong></div>
+        <div class="bd" style="font-size:.95rem">
+          <h3>Environment</h3>
+          <ul>
+            <li>GPU training; CPU nodes for preprocessing and parallel jobs.</li>
+            <li>PyTorch + Transformers + PEFT + bitsandbytes; optional FSDP/DeepSpeed‑ZeRO for offload.</li>
+            <li>Slurm scripts, reproducible env, experiment logging.</li>
+          </ul>
+          <h3>Data</h3>
+          <ul>
+            <li>Assemble Nepali corpora (e.g., Nepali Wikipedia, OSCAR Nepali, large‑scale Nepali text), with cleaning/dedup & held‑out splits.</li>
+            <li>Tokenizer study: baseline vs extended SentencePiece for Devanagari coverage; optional vocab growth + embedding resize.</li>
+          </ul>
+          <h3>Models</h3>
+          <ul>
+            <li>Start with 7B for full‑tune baseline; LoRA/QLoRA on 7B/13B; attempt ≥33B with QLoRA if feasible.</li>
+          </ul>
+          <h3>Fine‑Tuning Regimes</h3>
+          <ol>
+            <li><strong>Full fine‑tuning (7B):</strong> FP16, gradient checkpointing, small effective batch; baseline upper bound.</li>
+            <li><strong>LoRA:</strong> ranks 8–16 on attention/MLP; fewer trainable params, faster iterations.</li>
+            <li><strong>QLoRA:</strong> 4‑bit NF4 weights + LoRA; paged optimizers; scale to larger bases.</li>
+          </ol>
+          <h3>Evaluation</h3>
+          <ul>
+            <li><strong>Intrinsic:</strong> Perplexity on held‑out Nepali.</li>
+            <li><strong>Extrinsic:</strong> QA/summarization prompts; human preference for fluency/faithfulness.</li>
+            <li><strong>Systems:</strong> tokens/sec, peak GPU/CPU mem, GPU hours; cost/energy estimates.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====== RESULTS (PLACEHOLDERS) ====== -->
+  <section id="results">
+    <div class="container">
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="card">
+          <div class="hd"><strong>Tokens/sec vs. GPUs</strong></div>
+          <div class="bd">
+            <svg viewBox="0 0 640 320" role="img" aria-label="Throughput chart" style="width:100%;height:auto;background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:12px">
+              <g stroke="rgba(255,255,255,.25)" stroke-width="1"><line x1="50" y1="270" x2="610" y2="270" /><line x1="50" y1="30"  x2="50"  y2="270" /></g>
+              <g fill="var(--fg-dim)" font-size="12">
+                <text x="45" y="285" text-anchor="end">0</text>
+                <text x="45" y="215" text-anchor="end">5k</text>
+                <text x="45" y="155" text-anchor="end">10k</text>
+                <text x="45" y="95"  text-anchor="end">15k</text>
+                <text x="120" y="300" text-anchor="middle">1</text>
+                <text x="260" y="300" text-anchor="middle">2</text>
+                <text x="400" y="300" text-anchor="middle">4</text>
+                <text x="540" y="300" text-anchor="middle">8</text>
+              </g>
+              <polyline fill="none" stroke="#a7f3d0" stroke-width="3" points="120,240 260,200 400,150 540,100" />
+              <polyline fill="none" stroke="#93c5fd" stroke-width="3" points="120,245 260,205 400,160 540,120" />
+              <g font-size="12" fill="var(--fg)"><rect x="360" y="35" width="250" height="54" rx="8" ry="8" fill="rgba(0,0,0,.35)" stroke="rgba(255,255,255,.2)"/><circle cx="375" cy="55" r="5" fill="#a7f3d0"/><text x="390" y="59">Data Parallel (DP)</text><circle cx="515" cy="55" r="5" fill="#93c5fd"/><text x="530" y="59">Hybrid (DP+TP+ZeRO)</text></g>
+            </svg>
+            <p class="muted" style="font-size:.86rem;margin-top:.4rem">Illustrative placeholder. Replace with your TU‑HPC measurements.</p>
+          </div>
+        </div>
+        <div class="card">
+          <div class="hd"><strong>Key Findings</strong></div>
+          <div class="bd" style="font-size:.95rem">
+            <ul>
+              <li>LoRA/QLoRA enable billion‑param adaptation on single GPU with strong PPL gains over base.</li>
+              <li>Scaling efficiency limited by 1 Gbps; single‑node favored; offload viable for larger bases.</li>
+              <li>Tokenizer tweaks for Devanagari can reduce sequence fragmentation and improve fluency.</li>
+            </ul>
+            <p class="muted" style="font-size:.8rem">Replace with measured outcomes and ablations.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:1rem">
+        <div class="hd"><strong>Experiment Registry</strong></div>
+        <div class="bd" style="overflow:auto">
+          <table>
+            <thead><tr><th>ID</th><th>Base Model</th><th>Tokenizer</th><th>Method</th><th>Seq Len</th><th>Batch</th><th>Epochs</th><th>PPL</th><th>Notes</th></tr></thead>
+            <tbody>
+              <tr><td>E‑FT‑7B‑01</td><td>7B</td><td>SP‑base</td><td>Full FT</td><td>1024</td><td>1× GA8</td><td>1</td><td>—</td><td>Baseline</td></tr>
+              <tr><td>E‑LoRA‑13B‑02</td><td>13B</td><td>SP‑base</td><td>LoRA r=8</td><td>1024</td><td>2× GA16</td><td>2</td><td>—</td><td>Attn+MLP</td></tr>
+              <tr><td>E‑QLoRA‑33B‑03</td><td>33B</td><td>SP‑ext</td><td>QLoRA r=16</td><td>1024</td><td>2× GA32</td><td>1</td><td>—</td><td>NF4 + paged opt</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====== EXPECTED OUTCOMES ====== -->
+  <section id="outcomes">
+    <div class="container">
+      <div class="card">
+        <div class="hd"><strong>Expected Outcomes</strong></div>
+        <div class="bd" style="font-size:.95rem">
+          <ul>
+            <li><strong>NepaliGPT release:</strong> fluent generative Nepali model (or LoRA adapters) with model card and usage guide.</li>
+            <li><strong>Efficiency data:</strong> concrete comparisons of full FT vs LoRA vs QLoRA on time, memory, and quality.</li>
+            <li><strong>HPC insights:</strong> practical notes on single‑GPU training with CPU offload and constrained networking.</li>
+            <li><strong>Open science:</strong> scripts, configs, and evaluation benchmarks for community reuse.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====== SCHEDULE ====== -->
+  <section id="timeline">
+    <div class="container">
+      <div class="card">
+        <div class="hd"><strong>Working Schedule</strong></div>
+        <div class="bd" style="font-size:.95rem">
+          <details open><summary>Jan-Feb —  Review</summary><div class="muted">Survey LLM adaptation, PEFT, QLoRA, and distributed methods; define baselines and metrics.</div></details>
+          <details><summary>Feb-Apr — Data Works & Setup</summary><div class="muted">Assemble/clean corpora; tokenizer analysis/extension; environment & Slurm scripts.</div></details>
+          <details><summary>Apr-Jul — Fine‑Tuning</summary><div class="muted">Full FT (7B) baseline; LoRA (7B/13B); QLoRA (≥13B/33B) with ablations.</div></details>
+          <details><summary>Jul-Nov  — Analysis, Refinement & Evaluation</summary><div class="muted">Compute PPL & task metrics; human eval; efficiency and cost studies; iterate.</div></details>
+          <details><summary>Nov - December — Writing & Documentation</summary><div class="muted">Finalize Paper; prepare model card; release code and adapters; update website.</div></details>
+        </div>
+      </div>
+    </div>
+  </section>
+
+    <!-- ====== Release ====== -->
+  <section id="release">
+    <div class="container">
+      <div class="card">
+        <div class="hd"><strong>Release</strong></div>
+        <div class="bd" style="font-size:.95rem">
+          <ul>
+            <li><strong>NepaliGPT release:</strong> December 2025.</li>
+            <ul>
+        </div>
+      </div>
+    </div>
+
+  <!-- ====== TEAM ====== -->
+  <section id="team">
+    <div class="container">
+      <div class="row" style="grid-template-columns:2fr 1fr">
+        <div class="card">
+          <div class="hd"><strong>Team & Acknowledgments</strong></div>
+          <div class="bd" style="font-size:.95rem">
+            <p><strong>Author:</strong> Aatiz Ghimire (MSc Data Science, Tribhuvan University)</p>
+            <p><strong>Advisor:</strong>  Dr. Madhav Prasad Ghimire (Associate Professor, Central Department of Physics),</p>
+            <p><strong></strong> Siman Giri(Center of AI, Herald College Kathmandu)</p>
+            <p><strong>Infrastructure:</strong> <a class="link primary" href="https://hpc.tu.edu.np">Tribhuvan University High Performance Computing</a></p>
+          </div>
+        </div>
+        <div class="card">
+          <div class="hd"><strong>Resources</strong></div>
+          <div class="bd" style="font-size:.95rem">
+            <div><a class="link" href="https://github.com/aatizghimire" target="_blank" rel="noreferrer">GitHub</a></div>
+            <div><a class="link" href="https://https://huggingface.co/NepaliGPTHQ" target="_blank" rel="noreferrer">Hugging Face</a></div>
+            <div><a class="link" href="https://hpc.tu.edu.np" target="_blank" rel="noreferrer">TU‑HPC</a></div>
+            <div><a class="link" href="#">Artifacts (soon)</a></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====== CONTACT ====== -->
+  <section id="contact">
+    <div class="container">
+      <div class="card">
+        <div class="hd"><strong>Contact</strong></div>
+        <div class="bd" style="display:flex;gap:.6rem;flex-wrap:wrap">
+          <a class="btn ghost" href="mailto:aatiz.795522@sms.tu.edu.np">Email</a>
+          <a class="btn outline" href="https://github.com/aatizghimire" target="_blank" rel="noreferrer">GitHub</a>
+          <!-- <a class="btn outline" href="#">CV (PDF)</a> -->
+        </div>
+      </div>
+      <div class="foot">© <span id="yr"></span> Aatiz Ghimire • This site hosts the NepaliGPT paper, code, data cards, and reproducibility artifacts.</div>
+    </div>
+  </section>
+
+  <script>document.getElementById('yr').textContent = new Date().getFullYear();</script>
+</body>
+</html>
